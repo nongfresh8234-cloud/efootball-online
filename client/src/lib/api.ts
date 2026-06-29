@@ -72,8 +72,14 @@ export const api = {
   
   getHistory: (page = 1) => request(`/credits/history?page=${page}`),
   
-  withdraw: (amount: number) =>
-    request('/credits/withdraw', { method: 'POST', body: JSON.stringify({ amount }) }),
+  withdraw: (amount: number, bankName: string, bankAccount: string, accountName: string, contactInfo: string) =>
+    request('/credits/withdraw', { method: 'POST', body: JSON.stringify({ amount, bankName, bankAccount, accountName, contactInfo }) }),
+
+  getSavedBankAccounts: () => request('/credits/bank-accounts'),
+  saveBankAccount: (data: { bankName: string, bankAccount: string, accountName: string, contactInfo: string }) =>
+    request('/credits/bank-accounts', { method: 'POST', body: JSON.stringify(data) }),
+  deleteBankAccount: (id: number) =>
+    request(`/credits/bank-accounts/${id}`, { method: 'DELETE' }),
 
   // Rooms
   getRooms: (params: Record<string, string> = {}) => {
@@ -119,4 +125,14 @@ export const api = {
   resolveDispute: (roomId: number, winner_id: string, note?: string) =>
     request(`/admin/rooms/${roomId}/resolve`, { method: 'POST', body: JSON.stringify({ winner_id, note }) }),
   getActivity: () => request('/admin/activity'),
+  getAdminTransactions: (params: Record<string, string> = {}) => {
+    const query = new URLSearchParams(params).toString();
+    return request(`/admin/transactions?${query}`);
+  },
+  approveWithdrawal: (id: number) =>
+    request(`/admin/transactions/${id}/approve`, { method: 'POST' }),
+  rejectWithdrawal: (id: number, note: string) =>
+    request(`/admin/transactions/${id}/reject`, { method: 'POST', body: JSON.stringify({ note }) }),
+  getAdminUserDetails: (id: number) =>
+    request(`/admin/users/${id}/details`),
 };

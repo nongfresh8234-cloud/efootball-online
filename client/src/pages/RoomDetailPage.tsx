@@ -19,11 +19,14 @@ export default function RoomDetailPage() {
 
   const fetchRoom = useCallback(async () => {
     try {
+      setError('');
       const data = await api.getRoom(id!);
       setRoom(data.room);
       setMessages(data.messages);
       setEvidence(data.evidence);
-    } catch { }
+    } catch (err: any) {
+      setError(err.message || 'ไม่สามารถโหลดข้อมูลห้องได้');
+    }
     setLoading(false);
   }, [id]);
 
@@ -203,6 +206,7 @@ export default function RoomDetailPage() {
   };
 
   if (loading) return <div className="loading-page"><span className="loading-spinner" style={{ width: '40px', height: '40px' }} /><p>กำลังโหลด...</p></div>;
+  if (error) return <div className="loading-page" style={{ padding: '40px 20px', textAlign: 'center' }}><p style={{ color: 'var(--accent-red)', maxWidth: '500px', margin: '0 auto', fontSize: '1.1rem', lineHeight: 1.6 }}>⚠️ {error}</p><div style={{ marginTop: '20px' }}><Link to="/find-room" className="btn btn-secondary">กลับไปหน้าหาห้องเดิมพัน</Link></div></div>;
   if (!room) return <div className="loading-page"><p>ไม่พบห้อง</p></div>;
 
   const currentUserId = user ? Number(user.id) : null;
@@ -381,22 +385,46 @@ export default function RoomDetailPage() {
               <span style={{ fontSize: '0.8rem', color: 'var(--accent-green)' }}>🟢 ออนไลน์ {room.opponent_id ? '2' : '1'} คน</span>
             </div>
             <div className="chat-messages">
-              {messages.map((msg, i) => (
-                <div key={i} className={`chat-msg ${msg.type === 'system' ? 'system' : ''}`}>
-                  {msg.type === 'system' ? (
-                    <div className="msg-bubble">🔔 {msg.message}</div>
-                  ) : (
-                    <>
-                      <div className="msg-avatar">{(msg.display_name || msg.username || '?')[0]}</div>
-                      <div className="msg-content">
-                        <div className="msg-name">{msg.display_name || msg.username}</div>
-                        <div className="msg-bubble">{msg.message}</div>
-                        <div className="msg-time">{new Date(msg.created_at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })}</div>
+              {messages.map((msg, i) => {
+                const isSystem = msg.type === 'system';
+                const isAdmin = msg.role === 'admin' || msg.username === 'admin';
+                
+                if (isSystem) {
+                  return (
+                    <div key={i} className="chat-msg system">
+                      <div className="msg-bubble">🔔 {msg.message}</div>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div key={i} className={`chat-msg ${isAdmin ? 'admin-chat-msg' : ''}`} style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
+                    <div className="msg-avatar" style={isAdmin ? { background: 'linear-gradient(135deg, var(--accent-red), var(--accent-orange))', color: '#fff' } : undefined}>
+                      {isAdmin ? '🛡️' : (msg.display_name || msg.username || '?')[0].toUpperCase()}
+                    </div>
+                    <div className="msg-content">
+                      <div className="msg-name" style={isAdmin ? { color: 'var(--accent-red)', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '4px' } : undefined}>
+                        {msg.display_name || msg.username}
+                        {isAdmin && (
+                          <span style={{ fontSize: '0.65rem', background: 'var(--accent-red)', color: '#fff', padding: '1px 4px', borderRadius: '3px' }}>
+                            แอดมิน
+                          </span>
+                        )}
                       </div>
-                    </>
-                  )}
-                </div>
-              ))}
+                      <div className="msg-bubble" style={isAdmin ? { border: '1px solid rgba(244,67,54,0.25)', background: 'rgba(244,67,54,0.06)' } : undefined}>
+                        {msg.type === 'image' ? (
+                          <a href={msg.message} target="_blank" rel="noreferrer" style={{ display: 'block' }}>
+                            <img src={msg.message} alt="Chat attachment" style={{ maxWidth: '100%', maxHeight: '180px', borderRadius: '6px', display: 'block' }} />
+                          </a>
+                        ) : (
+                          msg.message
+                        )}
+                      </div>
+                      <div className="msg-time">{new Date(msg.created_at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })}</div>
+                    </div>
+                  </div>
+                );
+              })}
               <div ref={messagesEndRef} />
             </div>
             {user && isPlayer && (

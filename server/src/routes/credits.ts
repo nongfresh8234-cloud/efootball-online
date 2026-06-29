@@ -192,10 +192,14 @@ router.get('/history', authMiddleware, (req: AuthRequest, res) => {
 // Withdraw request
 router.post('/withdraw', authMiddleware, (req: AuthRequest, res) => {
   try {
-    const { amount } = req.body;
+    const { amount, bankName, bankAccount, accountName, contactInfo } = req.body;
     
     if (!amount || amount < 10) {
       return res.status(400).json({ error: 'จำนวนเครดิตขั้นต่ำ 10 เครดิต' });
+    }
+
+    if (!bankName || !bankName.trim() || !bankAccount || !bankAccount.trim() || !accountName || !accountName.trim() || !contactInfo || !contactInfo.trim()) {
+      return res.status(400).json({ error: 'กรุณากรอกข้อมูลธนาคาร เลขบัญชี ชื่อบัญชี และช่องทางติดต่อให้ครบถ้วน' });
     }
 
     const user = db.prepare('SELECT credits FROM users WHERE id = ?').get(req.user!.id) as any;
@@ -212,7 +216,13 @@ router.post('/withdraw', authMiddleware, (req: AuthRequest, res) => {
       db.prepare(`
         INSERT INTO credit_transactions (user_id, type, amount, balance_after, reference_code, status, note)
         VALUES (?, 'withdraw', ?, ?, ?, 'pending', ?)
-      `).run(req.user!.id, -amount, newBalance, refCode, `ถอนเครดิต ${amount} เครดิต`);
+      `).run(
+        req.user!.id, 
+        -amount, 
+        newBalance, 
+        refCode, 
+        `ธนาคาร: ${bankName.trim()} | บัญชี: ${bankAccount.trim()} | ชื่อบัญชี: ${accountName.trim()} | ติดต่อ: ${contactInfo.trim()}`
+      );
     });
 
     transaction();
@@ -225,6 +235,76 @@ router.post('/withdraw', authMiddleware, (req: AuthRequest, res) => {
   } catch (error) {
     console.error('Withdraw error:', error);
     res.status(500).json({ error: 'เกิดข้อผิดพลาด' });
+  }
+});
+
+// Get saved bank accounts
+router.get('/bank-accounts', authMiddleware, (req: AuthRequest, res) => {
+  try {
+    const accounts = db.prepare('SELECT * FROM saved_bank_accounts WHERE user_id = ? ORDER BY created_at DESC').all(req.user!.id);
+    res.json({ accounts });
+  } catch (error) {
+    console.error('Get bank accounts error:', error);
+    res.status(500).json({ error: 'เกิดข้อผิดพลาดในการดึงข้อมูลบัญชีธนาคาร' });
+  }
+});
+
+// Save a new bank account
+router.post('/bank-accounts', authMiddleware, (req: AuthRequest, res) => {
+  try {
+    const { bankName, bankAccount, accountName, contactInfo } = req.body;
+    
+    if (!bankName || !bankName.trim() || !bankAccount || !bankAccount.trim() || !accountName || !accountName.trim() || !contactInfo || !contactInfo.trim()) {
+      return res.status(400).json({ error: 'กรุณากรอกข้อมูลธนาคาร เลขบัญชี ชื่อบัญชี และช่องทางติดต่อให้ครบถ้วน' });
+    }
+
+    // Check duplicate
+    const exists = db.prepare('SELECT id FROM saved_bank_accounts WHERE user_id = ? AND bank_name = ? AND bank_account = ?').get(req.user!.id, bankName.trim(), bankAccount.trim());
+    if (exists) {
+      return res.status(400).json({ error: 'มีข้อมูลบัญชีนี้อยู่ในระบบแล้ว' });
+    }
+
+    const result = db.prepare(`
+      INSERT INTO saved_bank_accounts (user_id, bank_name, bank_account, account_name, contact_info)
+      VALUES (?, ?, ?, ?, ?)
+    `).run(req.user!.id, bankName.trim(), bankAccount.trim(), accountName.trim(), contactInfo.trim());
+
+    res.json({ 
+      message: 'บันทึกบัญชีสำเร็จ', 
+      account: {
+        id: result.lastInsertRowid,
+        user_id: req.user!.id,
+        bank_name: bankName.trim(),
+        bank_account: bankAccount.trim(),
+        account_name: accountName.trim(),
+        contact_info: contactInfo.trim()
+      }
+    });
+  } catch (error) {
+    console.error('Save bank account error:', error);
+    res.status(500).json({ error: 'เกิดข้อผิดพลาดในการบันทึกบัญชี' });
+  }
+});
+
+// Delete a saved bank account
+router.delete('/bank-accounts/:id', authMiddleware, (req: AuthRequest, res) => {
+  try {
+    const accountId = parseInt(String(req.params.id));
+    
+    // Check ownership
+    const account = db.prepare('SELECT user_id FROM saved_bank_accounts WHERE id = ?').get(accountId) as any;
+    if (!account) {
+      return res.status(404).json({ error: 'ไม่พบข้อมูลบัญชี' });
+    }
+    if (account.user_id !== req.user!.id) {
+      return res.status(403).json({ error: 'ไม่มีสิทธิ์ลบข้อมูลบัญชีนี้' });
+    }
+
+    db.prepare('DELETE FROM saved_bank_accounts WHERE id = ?').run(accountId);
+    res.json({ message: 'ลบข้อมูลบัญชีสำเร็จ' });
+  } catch (error) {
+    console.error('Delete bank account error:', error);
+    res.status(500).json({ error: 'เกิดข้อผิดพลาดในการลบข้อมูลบัญชี' });
   }
 });
 

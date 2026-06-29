@@ -109,7 +109,7 @@ router.post('/rooms/:id/resolve', (req: AuthRequest, res) => {
     }
 
     const systemMsg = db.prepare(`
-      SELECT m.*, u.username, u.display_name, u.avatar_url
+      SELECT m.*, u.username, u.display_name, u.avatar_url, u.role
       FROM chat_messages m
       LEFT JOIN users u ON m.user_id = u.id
       WHERE m.id = ?
@@ -233,6 +233,160 @@ router.get('/activity', (req: AuthRequest, res) => {
   `).all();
 
   res.json({ activities, recentRooms });
+});
+
+// Get all transactions for admin
+router.get('/transactions', (req: AuthRequest, res) => {
+  try {
+    const { status, type, search, page: pageStr } = req.query;
+    const page = parseInt(pageStr as string) || 1;
+    const limit = 15;
+    const offset = (page - 1) * limit;
+
+    let where = 'WHERE 1=1';
+    const params: any[] = [];
+
+    if (status && status !== 'all') {
+      where += ' AND t.status = ?';
+      params.push(status);
+    }
+    if (type && type !== 'all') {
+      where += ' AND t.type = ?';
+      params.push(type);
+    }
+    if (search) {
+      where += ' AND (u.username LIKE ? OR u.display_name LIKE ? OR t.reference_code LIKE ?)';
+      params.push(`%${search}%`, `%${search}%`, `%${search}%`);
+    }
+
+    const transactions = db.prepare(`
+      SELECT t.*, u.username, u.display_name, u.email
+      FROM credit_transactions t
+      LEFT JOIN users u ON t.user_id = u.id
+      ${where}
+      ORDER BY t.created_at DESC
+      LIMIT ? OFFSET ?
+    `).all(...params, limit, offset);
+
+    const total = db.prepare(`
+      SELECT COUNT(*) as count 
+      FROM credit_transactions t
+      LEFT JOIN users u ON t.user_id = u.id
+      ${where}
+    `).get(...params) as any;
+
+    res.json({
+      transactions,
+      total: total.count,
+      page,
+      totalPages: Math.ceil(total.count / limit)
+    });
+  } catch (error) {
+    console.error('Get transactions error:', error);
+    res.status(500).json({ error: 'เกิดข้อผิดพลาดในการโหลดข้อมูลธุรกรรม' });
+  }
+});
+
+// Admin approve withdrawal
+router.post('/transactions/:id/approve', (req: AuthRequest, res) => {
+  try {
+    const txId = parseInt(String(req.params.id));
+    const tx = db.prepare('SELECT * FROM credit_transactions WHERE id = ?').get(txId) as any;
+    if (!tx) return res.status(404).json({ error: 'ไม่พบรายการธุรกรรม' });
+    if (tx.status !== 'pending') return res.status(400).json({ error: 'ธุรกรรมนี้ได้รับการดำเนินการไปแล้ว' });
+
+    db.transaction(() => {
+      // Update transaction status
+      db.prepare("UPDATE credit_transactions SET status = 'completed' WHERE id = ?").run(txId);
+
+      // Log admin action
+      db.prepare(`
+        INSERT INTO admin_logs (admin_id, action, target_type, target_id, note)
+        VALUES (?, 'approve_withdrawal', 'transaction', ?, ?)
+      `).run(req.user!.id, txId, `อนุมัติการถอนเงินรหัสอ้างอิง ${tx.reference_code} จำนวน ${Math.abs(tx.amount)} เครดิต`);
+    })();
+
+    res.json({ message: 'อนุมัติการถอนเงินเรียบร้อย' });
+  } catch (error) {
+    console.error('Approve transaction error:', error);
+    res.status(500).json({ error: 'เกิดข้อผิดพลาดในการอนุมัติ' });
+  }
+});
+
+// Admin reject withdrawal
+router.post('/transactions/:id/reject', (req: AuthRequest, res) => {
+  try {
+    const txId = parseInt(String(req.params.id));
+    const { note } = req.body;
+    const tx = db.prepare('SELECT * FROM credit_transactions WHERE id = ?').get(txId) as any;
+    if (!tx) return res.status(404).json({ error: 'ไม่พบรายการธุรกรรม' });
+    if (tx.status !== 'pending') return res.status(400).json({ error: 'ธุรกรรมนี้ได้รับการดำเนินการไปแล้ว' });
+
+    db.transaction(() => {
+      // Update transaction status
+      db.prepare("UPDATE credit_transactions SET status = 'rejected', note = ? WHERE id = ?")
+        .run(`ปฏิเสธโดยแอดมิน: ${note || '-'}`, txId);
+
+      // Refund credits to user
+      const user = db.prepare('SELECT credits FROM users WHERE id = ?').get(tx.user_id) as any;
+      const refundAmount = Math.abs(tx.amount); // tx.amount is negative for withdrawals (e.g. -100)
+      const newBalance = user.credits + refundAmount;
+
+      db.prepare("UPDATE users SET credits = ?, updated_at = datetime('now') WHERE id = ?").run(newBalance, tx.user_id);
+      db.prepare(`
+        INSERT INTO credit_transactions (user_id, type, amount, balance_after, reference_code, status, note)
+        VALUES (?, 'refund', ?, ?, ?, 'completed', ?)
+      `).run(tx.user_id, refundAmount, newBalance, `REF-${tx.reference_code}`, `คืนเครดิตจากการปฏิเสธการถอนเงิน #${tx.reference_code}`);
+
+      // Log admin action
+      db.prepare(`
+        INSERT INTO admin_logs (admin_id, action, target_type, target_id, note)
+        VALUES (?, 'reject_withdrawal', 'transaction', ?, ?)
+      `).run(req.user!.id, txId, `ปฏิเสธการถอนเงินรหัสอ้างอิง ${tx.reference_code} จำนวน ${refundAmount} เครดิต | โน้ต: ${note || '-'}`);
+    })();
+
+    res.json({ message: 'ปฏิเสธการถอนเงินและคืนยอดเครดิตให้ผู้เล่นเรียบร้อย' });
+  } catch (error) {
+    console.error('Reject transaction error:', error);
+    res.status(500).json({ error: 'เกิดข้อผิดพลาดในการปฏิเสธคำขอ' });
+  }
+});
+
+// Get user detail statistics
+router.get('/users/:id/details', (req: AuthRequest, res) => {
+  try {
+    const userId = parseInt(String(req.params.id));
+    const user = db.prepare('SELECT id, username, email, display_name, phone, role, is_online, is_banned, created_at FROM users WHERE id = ?').get(userId) as any;
+    if (!user) return res.status(404).json({ error: 'ไม่พบผู้ใช้' });
+
+    // Recent credit transactions
+    const transactions = db.prepare(`
+      SELECT * FROM credit_transactions
+      WHERE user_id = ?
+      ORDER BY created_at DESC
+      LIMIT 20
+    `).all(userId);
+
+    // Recent room matches
+    const rooms = db.prepare(`
+      SELECT r.*, 
+        c.username as creator_username, c.display_name as creator_display_name,
+        o.username as opponent_username, o.display_name as opponent_display_name,
+        w.username as winner_username
+      FROM rooms r
+      LEFT JOIN users c ON r.creator_id = c.id
+      LEFT JOIN users o ON r.opponent_id = o.id
+      LEFT JOIN users w ON r.winner_id = w.id
+      WHERE r.creator_id = ? OR r.opponent_id = ?
+      ORDER BY r.created_at DESC
+      LIMIT 20
+    `).all(userId, userId);
+
+    res.json({ user, transactions, rooms });
+  } catch (error) {
+    console.error('Get user details error:', error);
+    res.status(500).json({ error: 'เกิดข้อผิดพลาดในการดึงข้อมูลสมาชิก' });
+  }
 });
 
 export default router;

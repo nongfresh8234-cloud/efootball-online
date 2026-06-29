@@ -15,8 +15,17 @@ export default function WalletPage() {
   const [error, setError] = useState('');
   const [withdrawModal, setWithdrawModal] = useState(false);
   const [withdrawAmount, setWithdrawAmount] = useState('');
+  const [bankName, setBankName] = useState(() => localStorage.getItem('withdraw_bank_name') || '');
+  const [bankAccount, setBankAccount] = useState(() => localStorage.getItem('withdraw_bank_account') || '');
+  const [accountName, setAccountName] = useState(() => localStorage.getItem('withdraw_account_name') || '');
+  const [contactInfo, setContactInfo] = useState(() => localStorage.getItem('withdraw_contact_info') || '');
   const [withdrawLoading, setWithdrawLoading] = useState(false);
   const [withdrawSuccess, setWithdrawSuccess] = useState('');
+
+  // Saved accounts states
+  const [savedAccounts, setSavedAccounts] = useState<any[]>([]);
+  const [selectedAccountId, setSelectedAccountId] = useState<string>('');
+  const [saveAccountCheckbox, setSaveAccountCheckbox] = useState(true);
 
   const fetchWalletData = async () => {
     setLoading(true);
@@ -35,9 +44,51 @@ export default function WalletPage() {
     }
   };
 
+  const fetchSavedAccounts = async () => {
+    try {
+      const data = await api.getSavedBankAccounts();
+      setSavedAccounts(data.accounts || []);
+    } catch (err) {
+      console.error('Error fetching saved accounts:', err);
+    }
+  };
+
   useEffect(() => {
     fetchWalletData();
   }, [page]);
+
+  useEffect(() => {
+    if (withdrawModal) {
+      fetchSavedAccounts();
+    }
+  }, [withdrawModal]);
+
+  const handleSelectSavedAccount = (accountIdStr: string) => {
+    setSelectedAccountId(accountIdStr);
+    if (!accountIdStr) return;
+    const acc = savedAccounts.find(a => String(a.id) === accountIdStr);
+    if (acc) {
+      setBankName(acc.bank_name);
+      setBankAccount(acc.bank_account);
+      setAccountName(acc.account_name);
+      setContactInfo(acc.contact_info);
+    }
+  };
+
+  const handleDeleteSavedAccount = async (accountId: number, e: React.MouseEvent) => {
+    e.stopPropagation();
+    e.preventDefault();
+    if (!window.confirm('คุณต้องการลบข้อมูลบัญชีที่บันทึกไว้นี้ใช่หรือไม่?')) return;
+    try {
+      await api.deleteBankAccount(accountId);
+      fetchSavedAccounts();
+      if (selectedAccountId === String(accountId)) {
+        setSelectedAccountId('');
+      }
+    } catch (err: any) {
+      alert(err.message || 'ลบไม่สำเร็จ');
+    }
+  };
 
   const handleWithdraw = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -48,11 +99,38 @@ export default function WalletPage() {
       setError('ถอนขั้นต่ำ 10 เครดิต');
       return;
     }
+    if (!bankName.trim() || !bankAccount.trim() || !accountName.trim() || !contactInfo.trim()) {
+      setError('กรุณากรอกข้อมูลธนาคาร เลขบัญชี ชื่อบัญชี และช่องทางติดต่อให้ครบถ้วน');
+      return;
+    }
     setWithdrawLoading(true);
     try {
-      const res = await api.withdraw(amt);
+      const res = await api.withdraw(amt, bankName.trim(), bankAccount.trim(), accountName.trim(), contactInfo.trim());
       setWithdrawSuccess(res.message || 'ส่งคำขอถอนเงินแล้ว');
+      
+      // Save details to localStorage to remember for next time
+      localStorage.setItem('withdraw_bank_name', bankName.trim());
+      localStorage.setItem('withdraw_bank_account', bankAccount.trim());
+      localStorage.setItem('withdraw_account_name', accountName.trim());
+      localStorage.setItem('withdraw_contact_info', contactInfo.trim());
+      
+      // Save details to database if checked
+      if (saveAccountCheckbox) {
+        try {
+          await api.saveBankAccount({
+            bankName: bankName.trim(),
+            bankAccount: bankAccount.trim(),
+            accountName: accountName.trim(),
+            contactInfo: contactInfo.trim()
+          });
+        } catch (dbErr) {
+          // Ignore duplicates or other non-fatal errors
+          console.error('Error saving bank account to DB:', dbErr);
+        }
+      }
+
       setWithdrawAmount('');
+      setSelectedAccountId('');
       refreshUser();
       fetchWalletData();
       setTimeout(() => {
@@ -177,12 +255,105 @@ export default function WalletPage() {
               {error && <div style={{ color: 'var(--accent-red)', padding: '8px', background: 'rgba(244,67,54,0.1)', borderRadius: '6px', marginBottom: '12px', fontSize: '0.85rem' }}>⚠️ {error}</div>}
               {withdrawSuccess && <div style={{ color: 'var(--accent-green)', padding: '8px', background: 'rgba(0,230,118,0.1)', borderRadius: '6px', marginBottom: '12px', fontSize: '0.85rem' }}>✅ {withdrawSuccess}</div>}
               
+              {savedAccounts.length > 0 && (
+                <div className="form-group" style={{ marginBottom: '16px' }}>
+                  <label className="form-label">📂 เลือกจากบัญชีที่เคยบันทึกไว้</label>
+                  <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                    <select 
+                      className="form-select" 
+                      value={selectedAccountId} 
+                      onChange={(e) => handleSelectSavedAccount(e.target.value)}
+                      style={{ flex: 1, padding: '8px' }}
+                    >
+                      <option value="">-- เลือกบัญชีที่บันทึกไว้ --</option>
+                      {savedAccounts.map(acc => (
+                        <option key={acc.id} value={acc.id}>
+                          {acc.bank_name} - {acc.bank_account} ({acc.account_name})
+                        </option>
+                      ))}
+                    </select>
+                    {selectedAccountId && (
+                      <button 
+                        type="button" 
+                        className="btn btn-danger"
+                        onClick={(e) => handleDeleteSavedAccount(Number(selectedAccountId), e)}
+                        style={{ padding: '8px 12px', background: 'var(--accent-red)' }}
+                        title="ลบบัญชีนี้"
+                      >
+                        🗑️
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
               <div className="form-group">
                 <label className="form-label">จำนวนเครดิตที่ต้องการถอน</label>
                 <input className="form-input" type="number" placeholder="ถอนขั้นต่ำ 10" value={withdrawAmount} onChange={(e) => setWithdrawAmount(e.target.value)} required disabled={withdrawLoading} />
                 <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '4px', display: 'block' }}>ถอนเป็นเครดิตทรูมันนี่วอลเล็ต หรือพร้อมเพย์ (เครดิตคงเหลือในระบบ: {balance})</span>
               </div>
-              <div style={{ display: 'flex', gap: '8px', marginTop: '24px' }}>
+              <div className="form-group">
+                <label className="form-label">ธนาคาร / ทรูมันนี่วอลเล็ต / พร้อมเพย์</label>
+                <input 
+                  className="form-input" 
+                  type="text" 
+                  placeholder="ระบุธนาคาร เช่น กสิกรไทย, ทรูมันนี่, พร้อมเพย์" 
+                  value={bankName} 
+                  onChange={(e) => setBankName(e.target.value)} 
+                  required 
+                  disabled={withdrawLoading} 
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">เลขบัญชี / เบอร์โทรศัพท์ผู้รับเงิน</label>
+                <input 
+                  className="form-input" 
+                  type="text" 
+                  placeholder="ระบุเลขบัญชีธนาคาร หรือเบอร์โทรศัพท์" 
+                  value={bankAccount} 
+                  onChange={(e) => setBankAccount(e.target.value)} 
+                  required 
+                  disabled={withdrawLoading} 
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">ชื่อเจ้าของบัญชี (ตรงกับหน้าสมุดบัญชี)</label>
+                <input 
+                  className="form-input" 
+                  type="text" 
+                  placeholder="เช่น นาย สมศักดิ์ รักเรียน" 
+                  value={accountName} 
+                  onChange={(e) => setAccountName(e.target.value)} 
+                  required 
+                  disabled={withdrawLoading} 
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">ช่องทางติดต่อผู้รับเงิน (เช่น เบอร์โทร, Line ID, Facebook)</label>
+                <input 
+                  className="form-input" 
+                  type="text" 
+                  placeholder="เช่น Line: somsak_line / โทร 08x-xxx-xxxx" 
+                  value={contactInfo} 
+                  onChange={(e) => setContactInfo(e.target.value)} 
+                  required 
+                  disabled={withdrawLoading} 
+                />
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '16px', marginBottom: '8px' }}>
+                <input 
+                  type="checkbox" 
+                  id="saveAccountCheckbox" 
+                  checked={saveAccountCheckbox} 
+                  onChange={(e) => setSaveAccountCheckbox(e.target.checked)} 
+                  style={{ width: '16px', height: '16px', cursor: 'pointer' }}
+                />
+                <label htmlFor="saveAccountCheckbox" style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', cursor: 'pointer', userSelect: 'none' }}>
+                  💾 บันทึกข้อมูลบัญชีนี้ไว้เพื่อใช้ครั้งต่อไป
+                </label>
+              </div>
+
+              <div style={{ display: 'flex', gap: '8px', marginTop: '20px' }}>
                 <button className="btn btn-secondary btn-full" type="button" onClick={() => setWithdrawModal(false)} disabled={withdrawLoading}>ยกเลิก</button>
                 <button className="btn btn-blue btn-full" type="submit" disabled={withdrawLoading}>
                   {withdrawLoading ? <span className="loading-spinner" /> : 'ยืนยันการถอน'}

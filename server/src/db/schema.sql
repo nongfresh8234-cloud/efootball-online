@@ -117,3 +117,17 @@ CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id);
 -- Insert default admin user (password: admin123)
 INSERT OR IGNORE INTO users (username, email, password_hash, display_name, role, credits)
 VALUES ('admin', 'admin@efootball.center', '$2a$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Admin Master', 'admin', 999999);
+
+-- Saved bank accounts for withdrawal
+CREATE TABLE IF NOT EXISTS saved_bank_accounts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  bank_name TEXT NOT NULL,
+  bank_account TEXT NOT NULL,
+  account_name TEXT NOT NULL,
+  contact_info TEXT NOT NULL,
+  created_at TEXT DEFAULT (datetime('now')),
+  FOREIGN KEY (user_id) REFERENCES users(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_saved_bank_accounts_user ON saved_bank_accounts(user_id);

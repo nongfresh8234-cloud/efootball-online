@@ -1,6 +1,7 @@
 import { Router } from 'express';
+import jwt from 'jsonwebtoken';
 import db from '../db/database.js';
-import { authMiddleware, AuthRequest } from '../middleware/auth.js';
+import { authMiddleware, AuthRequest, JWT_SECRET } from '../middleware/auth.js';
 import { lockCredits, releaseCredits, refundCredits } from '../services/escrow.js';
 import { createNotification } from '../services/notification.js';
 
@@ -97,6 +98,16 @@ router.get('/', (req, res) => {
   let where = 'WHERE 1=1';
   const params: any[] = [];
 
+  let requestingUserId: number | null = null;
+  const authHeader = req.headers.authorization;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    const token = authHeader.split(' ')[1];
+    try {
+      const decoded = jwt.verify(token, JWT_SECRET) as { userId: number };
+      requestingUserId = decoded.userId;
+    } catch (err) {}
+  }
+
   if (mode && mode !== 'all') {
     where += ' AND r.mode = ?';
     params.push(mode);
@@ -109,13 +120,31 @@ router.get('/', (req, res) => {
     where += ' AND r.credit_amount <= ?';
     params.push(parseInt(max_credit as string));
   }
-  if (status && status !== 'all') {
-    where += ' AND r.status = ?';
-    params.push(status);
-  }
   if (search) {
     where += ' AND (r.room_code LIKE ? OR r.room_name LIKE ?)';
     params.push(`%${search}%`, `%${search}%`);
+  }
+
+  // Handle status and participant security checks
+  if (status && status !== 'all') {
+    if (status === 'waiting') {
+      where += ' AND (r.status = \'waiting\' AND r.opponent_id IS NULL)';
+    } else {
+      if (requestingUserId !== null) {
+        where += ' AND r.status = ? AND (r.creator_id = ? OR r.opponent_id = ?)';
+        params.push(status, requestingUserId, requestingUserId);
+      } else {
+        where += ' AND 1=0'; // Outsiders cannot query active status
+      }
+    }
+  } else {
+    // status is 'all' or undefined
+    if (requestingUserId !== null) {
+      where += ' AND ((r.status = \'waiting\' AND r.opponent_id IS NULL) OR (r.creator_id = ? OR r.opponent_id = ?))';
+      params.push(requestingUserId, requestingUserId);
+    } else {
+      where += ' AND (r.status = \'waiting\' AND r.opponent_id IS NULL)';
+    }
   }
 
   const rooms = db.prepare(`
@@ -164,9 +193,36 @@ router.get('/:id', (req, res) => {
     return res.status(404).json({ error: 'ไม่พบห้อง' });
   }
 
+  // Security Check: If room is not waiting or has opponent, only creator, opponent, or admin can access
+  const rObj = room as any;
+  if (rObj.status !== 'waiting' || rObj.opponent_id !== null) {
+    let requestingUserId: number | null = null;
+    let requestingUserRole: string | null = null;
+    const authHeader = req.headers.authorization;
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      const token = authHeader.split(' ')[1];
+      try {
+        const decoded = jwt.verify(token, JWT_SECRET) as { userId: number };
+        requestingUserId = decoded.userId;
+        const user = db.prepare('SELECT role FROM users WHERE id = ?').get(requestingUserId) as any;
+        if (user) {
+          requestingUserRole = user.role;
+        }
+      } catch (err) {}
+    }
+
+    const isCreator = requestingUserId === rObj.creator_id;
+    const isOpponent = requestingUserId === rObj.opponent_id;
+    const isAdmin = requestingUserRole === 'admin';
+
+    if (!isCreator && !isOpponent && !isAdmin) {
+      return res.status(403).json({ error: 'ห้องนี้กำลังแข่งขันหรือสิ้นสุดการแข่งไปแล้ว บุคคลภายนอกไม่สามารถเข้าชมได้' });
+    }
+  }
+
   // Get chat messages
   const messages = db.prepare(`
-    SELECT m.*, u.username, u.display_name, u.avatar_url
+    SELECT m.*, u.username, u.display_name, u.avatar_url, u.role
     FROM chat_messages m
     LEFT JOIN users u ON m.user_id = u.id
     WHERE m.room_id = ?
@@ -218,7 +274,7 @@ router.post('/:id/join', authMiddleware, (req: AuthRequest, res) => {
     `).run(room.id, `${req.user!.display_name || req.user!.username} เข้าร่วมห้องแล้ว`);
 
     const systemMsg = db.prepare(`
-      SELECT m.*, u.username, u.display_name, u.avatar_url
+      SELECT m.*, u.username, u.display_name, u.avatar_url, u.role
       FROM chat_messages m
       LEFT JOIN users u ON m.user_id = u.id
       WHERE m.id = ?
@@ -249,7 +305,7 @@ router.post('/:id/start', authMiddleware, (req: AuthRequest, res) => {
   const msgResult = db.prepare("INSERT INTO chat_messages (room_id, user_id, message, type) VALUES (?, NULL, 'เริ่มการแข่งขันแล้ว! ขอให้โชคดี', 'system')").run(room.id);
 
   const systemMsg = db.prepare(`
-    SELECT m.*, u.username, u.display_name, u.avatar_url
+    SELECT m.*, u.username, u.display_name, u.avatar_url, u.role
     FROM chat_messages m
     LEFT JOIN users u ON m.user_id = u.id
     WHERE m.id = ?
@@ -355,7 +411,7 @@ router.post('/:id/result', authMiddleware, (req: AuthRequest, res) => {
 
         const resMsgResult = db.prepare("INSERT INTO chat_messages (room_id, user_id, message, type) VALUES (?, NULL, 'ผลการแข่งตรงกัน: เจ้าของห้องชนะ! เครดิตถูกโอนแล้ว', 'system')").run(room.id);
         resolvedMsg = db.prepare(`
-          SELECT m.*, u.username, u.display_name, u.avatar_url
+          SELECT m.*, u.username, u.display_name, u.avatar_url, u.role
           FROM chat_messages m
           LEFT JOIN users u ON m.user_id = u.id
           WHERE m.id = ?
@@ -369,7 +425,7 @@ router.post('/:id/result', authMiddleware, (req: AuthRequest, res) => {
 
         const resMsgResult = db.prepare("INSERT INTO chat_messages (room_id, user_id, message, type) VALUES (?, NULL, 'ผลการแข่งตรงกัน: ผู้ท้าชนะ! เครดิตถูกโอนแล้ว', 'system')").run(room.id);
         resolvedMsg = db.prepare(`
-          SELECT m.*, u.username, u.display_name, u.avatar_url
+          SELECT m.*, u.username, u.display_name, u.avatar_url, u.role
           FROM chat_messages m
           LEFT JOIN users u ON m.user_id = u.id
           WHERE m.id = ?
@@ -383,7 +439,7 @@ router.post('/:id/result', authMiddleware, (req: AuthRequest, res) => {
 
         const resMsgResult = db.prepare("INSERT INTO chat_messages (room_id, user_id, message, type) VALUES (?, NULL, 'ผลการแข่งไม่ตรงกัน! เกิดข้อพิพาท กรุณาส่งหลักฐานเพื่อให้แอดมินตรวจสอบ', 'system')").run(room.id);
         resolvedMsg = db.prepare(`
-          SELECT m.*, u.username, u.display_name, u.avatar_url
+          SELECT m.*, u.username, u.display_name, u.avatar_url, u.role
           FROM chat_messages m
           LEFT JOIN users u ON m.user_id = u.id
           WHERE m.id = ?
@@ -395,7 +451,7 @@ router.post('/:id/result', authMiddleware, (req: AuthRequest, res) => {
 
     // Get the submission message
     const submitMsg = db.prepare(`
-      SELECT m.*, u.username, u.display_name, u.avatar_url
+      SELECT m.*, u.username, u.display_name, u.avatar_url, u.role
       FROM chat_messages m
       LEFT JOIN users u ON m.user_id = u.id
       WHERE m.id = ?
@@ -450,7 +506,7 @@ router.post('/:id/evidence', authMiddleware, (req: AuthRequest, res) => {
       .run(room.id, `${req.user!.display_name || req.user!.username} อัปโหลดหลักฐานแล้ว`);
 
     const systemMsg = db.prepare(`
-      SELECT m.*, u.username, u.display_name, u.avatar_url
+      SELECT m.*, u.username, u.display_name, u.avatar_url, u.role
       FROM chat_messages m
       LEFT JOIN users u ON m.user_id = u.id
       WHERE m.id = ?

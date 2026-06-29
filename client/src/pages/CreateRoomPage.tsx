@@ -22,9 +22,6 @@ export default function CreateRoomPage() {
 
   const modes = [
     { value: '1v1', icon: '🎮', name: 'Online Match', label: '1v1', desc: 'ดวลตัวต่อตัว' },
-    { value: '2v2', icon: '👥', name: 'Friendly', label: 'Friendly', desc: 'แมตช์กระชับมิตร' },
-    { value: '1v1', icon: '🏆', name: 'Rank Match', label: 'Rank Match', desc: 'โหมดแรงค์' },
-    { value: '1v1', icon: '⭐', name: 'Event Match', label: 'Event Match', desc: 'อีเวนต์พิเศษ' },
   ];
 
   useEffect(() => {
@@ -139,11 +136,10 @@ export default function CreateRoomPage() {
 
         <div className="card" style={{ marginBottom: '16px' }}>
           <h3 className="card-title">✅ วิธีการยืนยันผลการแข่งขัน</h3>
-          <select className="form-select" value={form.result_method} onChange={e => setForm({ ...form, result_method: e.target.value })} style={{ marginTop: '12px' }}>
-            <option value="screenshot">สกอร์ในเกม (Screenshot)</option>
-            <option value="manual">แจ้งผลเอง</option>
-          </select>
-          <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '4px' }}>แนะนำถ่ายภาพสกอร์สุดท้ายจากหน้าจอจบแมตช์</div>
+          <div style={{ marginTop: '12px', padding: '10px 14px', background: 'var(--bg-input)', border: '1px solid var(--border-primary)', borderRadius: '8px', fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
+            📸 สกอร์ในเกม (Screenshot)
+          </div>
+          <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '6px' }}>แนะนำถ่ายภาพสกอร์สุดท้ายจากหน้าจอจบแมตช์</div>
         </div>
 
         {/* Self Resolve Toggle */}

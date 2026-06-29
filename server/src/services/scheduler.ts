@@ -49,7 +49,7 @@ async function checkAutoClaims() {
     `).run(room.id);
 
     const systemMsg = db.prepare(`
-      SELECT m.*, u.username, u.display_name, u.avatar_url
+      SELECT m.*, u.username, u.display_name, u.avatar_url, u.role
       FROM chat_messages m
       LEFT JOIN users u ON m.user_id = u.id
       WHERE m.id = ?
