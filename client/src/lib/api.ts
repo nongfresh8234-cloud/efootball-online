@@ -43,6 +43,12 @@ export const api = {
   updateProfile: (data: any) =>
     request('/auth/profile', { method: 'PUT', body: JSON.stringify(data) }),
 
+  forgotPassword: (email: string) =>
+    request('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) }),
+
+  resetPassword: (data: { email: string; code: string; token: string; new_password: string }) =>
+    request('/auth/reset-password', { method: 'POST', body: JSON.stringify(data) }),
+
   getPublicStats: () => request('/stats/public'),
 
   // Credits

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import AssetIcon from '../components/AssetIcon';
 import GoogleSignInButton from '../components/GoogleSignInButton';
 import heroEscrow from '../assets/generated/hero-escrow.png';
@@ -180,7 +180,7 @@ export default function AuthPage() {
               <label className="form-checkbox">
                 <input type="checkbox" defaultChecked /> จดจำฉันในอุปกรณ์นี้
               </label>
-              <a href="#" style={{ fontSize: '0.85rem' }}>ลืมรหัสผ่าน?</a>
+              <Link to="/forgot-password" style={{ fontSize: '0.85rem', textDecoration: 'none', color: 'var(--accent-blue)' }}>ลืมรหัสผ่าน?</Link>
             </div>
             <button className="btn btn-blue btn-lg btn-full" type="submit" disabled={loading}>
               {loading ? <span className="loading-spinner" /> : '👤'} เข้าสู่ระบบ

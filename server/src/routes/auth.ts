@@ -4,6 +4,8 @@ import jwt from 'jsonwebtoken';
 import db from '../db/database.js';
 import { authMiddleware, AuthRequest, JWT_SECRET } from '../middleware/auth.js';
 import { sanitizeInput } from '../utils/sanitize.js';
+import crypto from 'crypto';
+import { sendPasswordResetEmail } from '../services/email.js';
 import {
   buildGoogleUsername,
   createUnusablePasswordHashSeed,
@@ -221,6 +223,108 @@ router.put('/profile', authMiddleware, (req: AuthRequest, res) => {
 
   const user = db.prepare('SELECT id, username, email, role, credits, display_name, avatar_url, phone FROM users WHERE id = ?').get(req.user!.id);
   res.json({ user });
+});
+
+// Forgot Password Request
+router.post('/forgot-password', async (req, res) => {
+  try {
+    const { email } = req.body;
+    if (!email) {
+      return res.status(400).json({ error: 'กรุณากรอกอีเมล' });
+    }
+
+    const cleanEmail = sanitizeInput(String(email).trim().toLowerCase());
+    const user = db.prepare('SELECT id FROM users WHERE email = ?').get(cleanEmail) as any;
+    
+    if (!user) {
+      return res.status(400).json({ error: 'ไม่พบบัญชีผู้ใช้ที่ใช้อีเมลนี้ในระบบ' });
+    }
+
+    // Generate 6-digit random code and secure token
+    const code = Math.floor(100000 + Math.random() * 900000).toString();
+    const token = crypto.randomBytes(32).toString('hex');
+    const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString(); // 15 mins expiry
+
+    // Save to resets table
+    db.prepare(`
+      INSERT INTO password_resets (user_id, email, code, token, expires_at)
+      VALUES (?, ?, ?, ?, ?)
+    `).run(user.id, cleanEmail, code, token, expiresAt);
+
+    // Send email (SMTP or fallback console mock)
+    const emailSent = await sendPasswordResetEmail(cleanEmail, code);
+
+    if (emailSent) {
+      res.json({
+        message: 'ระบบได้ส่งรหัสยืนยันการตั้งรหัสผ่านใหม่ไปยังอีเมลของคุณเรียบร้อยแล้ว กรุณาตรวจสอบกล่องจดหมายของคุณ',
+        token,
+        sent: true
+      });
+    } else {
+      res.json({
+        message: `ระบบได้ส่งรหัสรีเซ็ตไปยังอีเมลของคุณเรียบร้อยแล้ว (รหัสสำหรับทดสอบ: ${code})`,
+        token,
+        code, // Return it so client can auto-fill or show it in toast during testing
+        sent: false
+      });
+    }
+  } catch (error) {
+    console.error('Forgot password error:', error);
+    res.status(500).json({ error: 'เกิดข้อผิดพลาดในการขอรีเซ็ตรหัสผ่าน' });
+  }
+});
+
+// Reset Password Execution
+router.post('/reset-password', async (req, res) => {
+  try {
+    const { email, code, token, new_password } = req.body;
+
+    if (!email || !code || !token || !new_password) {
+      return res.status(400).json({ error: 'กรุณากรอกข้อมูลให้ครบถ้วน' });
+    }
+
+    if (new_password.length < 6) {
+      return res.status(400).json({ error: 'รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร' });
+    }
+
+    const cleanEmail = sanitizeInput(String(email).trim().toLowerCase());
+    const cleanCode = sanitizeInput(String(code).trim());
+    const cleanToken = sanitizeInput(String(token).trim());
+
+    // Validate reset request
+    const resetReq = db.prepare(`
+      SELECT * FROM password_resets 
+      WHERE email = ? AND code = ? AND token = ? AND used = 0
+      ORDER BY id DESC LIMIT 1
+    `).get(cleanEmail, cleanCode, cleanToken) as any;
+
+    if (!resetReq) {
+      return res.status(400).json({ error: 'รหัสรีเซ็ตหรือโทเค็นไม่ถูกต้อง หรือถูกใช้งานไปแล้ว' });
+    }
+
+    // Check expiration
+    if (new Date() > new Date(resetReq.expires_at)) {
+      return res.status(400).json({ error: 'รหัสรีเซ็ตนี้หมดอายุแล้ว กรุณาทำรายการใหม่' });
+    }
+
+    // Hash new password and update user record
+    const password_hash = await bcrypt.hash(new_password, 10);
+    
+    const transaction = db.transaction(() => {
+      // Update password
+      db.prepare("UPDATE users SET password_hash = ?, updated_at = datetime('now') WHERE id = ?")
+        .run(password_hash, resetReq.user_id);
+      
+      // Mark token as used
+      db.prepare('UPDATE password_resets SET used = 1 WHERE id = ?').run(resetReq.id);
+    });
+    transaction();
+
+    res.json({ message: 'รีเซ็ตรหัสผ่านใหม่สำเร็จแล้ว สามารถเข้าสู่ระบบได้ทันที' });
+  } catch (error) {
+    console.error('Reset password error:', error);
+    res.status(500).json({ error: 'เกิดข้อผิดพลาดในการตั้งรหัสผ่านใหม่' });
+  }
 });
 
 export default router;

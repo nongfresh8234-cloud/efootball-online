@@ -178,10 +178,10 @@ export default function TopUpPage() {
             <div style={{ display: 'flex', alignItems: 'center', gap: '16px', padding: '16px', background: 'var(--bg-input)', borderRadius: '12px', margin: '16px 0' }}>
               <div style={{ fontSize: '2rem' }}>🏦</div>
               <div>
-                <div style={{ fontWeight: 600 }}>ธนาคารกสิกรไทย</div>
+                <div style={{ fontWeight: 600, color: 'var(--accent-blue)' }}>พร้อมเพย์ (PromptPay)</div>
                 <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>เลขบัญชี</div>
-                <div style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--accent-green)', letterSpacing: '1px' }}>123-4-56789-0</div>
-                <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>ชื่อบัญชี: eFootball Center (Escrow)</div>
+                <div style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--accent-green)', letterSpacing: '1px' }}>082-987-6986</div>
+                <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: 600 }}>ชื่อบัญชี: นายพงศ์พิสิฏฐ์ อาจณรงค์</div>
               </div>
             </div>
             <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>* โอนแล้วกรุณาอัปโหลดสลิปเพื่อให้เครดิตเข้าอัตโนมัติ</div>

@@ -14,6 +14,7 @@ import WalletPage from './pages/WalletPage';
 import HelpPage from './pages/HelpPage';
 import ProfileSettingsPage from './pages/ProfileSettingsPage';
 import FeesPage from './pages/FeesPage';
+import ForgotPasswordPage from './pages/ForgotPasswordPage';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
@@ -32,9 +33,14 @@ function AdminRoute({ children }: { children: React.ReactNode }) {
 function AppLayout() {
   const location = useLocation();
   const isAuthPage = location.pathname === '/auth';
+  const isForgotPage = location.pathname === '/forgot-password';
 
   if (isAuthPage) {
     return <AuthPage />;
+  }
+
+  if (isForgotPage) {
+    return <ForgotPasswordPage />;
   }
 
   return (
@@ -55,6 +61,7 @@ function AppLayout() {
             <Route path="/help" element={<HelpPage />} />
             <Route path="/fees" element={<FeesPage />} />
             <Route path="/admin" element={<AdminRoute><AdminDashboard /></AdminRoute>} />
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
             <Route path="*" element={<Navigate to="/" />} />
           </Routes>
         </div>

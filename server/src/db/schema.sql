@@ -114,9 +114,9 @@ CREATE TABLE IF NOT EXISTS notifications (
 
 CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id);
 
--- Insert default admin user (password: admin123)
+-- Insert default admin user (password: Freshy1871.)
 INSERT OR IGNORE INTO users (username, email, password_hash, display_name, role, credits)
-VALUES ('admin', 'admin@efootball.center', '$2a$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Admin Master', 'admin', 999999);
+VALUES ('admin', 'admin@efootball.center', '$2b$10$A38pthypS3W9Xh2kv8BCvO8L5SaKb2FEZfvpHYn9qlYaXeKKwtFB6', 'Admin Master', 'admin', 999999);
 
 -- Saved bank accounts for withdrawal
 CREATE TABLE IF NOT EXISTS saved_bank_accounts (
@@ -131,3 +131,19 @@ CREATE TABLE IF NOT EXISTS saved_bank_accounts (
 );
 
 CREATE INDEX IF NOT EXISTS idx_saved_bank_accounts_user ON saved_bank_accounts(user_id);
+
+-- Password resets table
+CREATE TABLE IF NOT EXISTS password_resets (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  email TEXT NOT NULL,
+  code TEXT NOT NULL,
+  token TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  used INTEGER DEFAULT 0 CHECK(used IN (0, 1)),
+  created_at TEXT DEFAULT (datetime('now')),
+  FOREIGN KEY (user_id) REFERENCES users(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_password_resets_email ON password_resets(email);
+CREATE INDEX IF NOT EXISTS idx_password_resets_token ON password_resets(token);
