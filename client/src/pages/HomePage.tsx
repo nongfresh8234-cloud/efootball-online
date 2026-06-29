@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import AssetIcon from '../components/AssetIcon';
 import { useAuth } from '../context/AuthContext';
 import heroEscrow from '../assets/generated/hero-escrow.png';
-import { api } from '../lib/api';
+import { api, mediaUrl } from '../lib/api';
 import { getSocket } from '../lib/socket';
 
 export default function HomePage() {
@@ -71,18 +71,7 @@ export default function HomePage() {
     setProfileError('');
     
     try {
-      const token = localStorage.getItem('token');
-      const formData = new FormData();
-      formData.append('file', file);
-      
-      const res = await fetch('/api/upload', {
-        method: 'POST',
-        headers: token ? { 'Authorization': `Bearer ${token}` } : {},
-        body: formData,
-      });
-      
-      if (!res.ok) throw new Error('อัปโหลดรูปล้มเหลว');
-      const data = await res.json();
+      const data = await api.uploadFile(file);
       setProfileAvatar(data.file_url);
     } catch (err: any) {
       setProfileError(err.message || 'เกิดข้อผิดพลาดในการอัปโหลดรูปภาพ');
@@ -323,7 +312,7 @@ export default function HomePage() {
             <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
               <div style={{ position: 'relative' }}>
                 {profileAvatar ? (
-                  <img src={profileAvatar} alt="avatar" style={{ width: '48px', height: '48px', borderRadius: '50%', objectFit: 'cover' }} />
+                  <img src={mediaUrl(profileAvatar)} alt="avatar" style={{ width: '48px', height: '48px', borderRadius: '50%', objectFit: 'cover' }} />
                 ) : (
                   <div className="player-avatar" style={{ width: '48px', height: '48px', fontSize: '1.25rem' }}>
                     {(user.display_name || user.username || '?')[0]}
@@ -390,7 +379,7 @@ export default function HomePage() {
               <div className="form-group" style={{ textAlign: 'center', marginBottom: '16px' }}>
                 <div style={{ display: 'inline-block', position: 'relative', cursor: 'pointer' }}>
                   {profileAvatar ? (
-                    <img src={profileAvatar} alt="preview" style={{ width: '80px', height: '80px', borderRadius: '50%', objectFit: 'cover', border: '2px solid var(--border-accent)', display: 'block', margin: '0 auto' }} />
+                    <img src={mediaUrl(profileAvatar)} alt="preview" style={{ width: '80px', height: '80px', borderRadius: '50%', objectFit: 'cover', border: '2px solid var(--border-accent)', display: 'block', margin: '0 auto' }} />
                   ) : (
                     <div className="player-avatar" style={{ width: '80px', height: '80px', fontSize: '2rem', margin: '0 auto' }}>
                       {(profileDisplayName || user?.username || '?')[0]}

@@ -5,6 +5,7 @@ import { createServer } from 'http';
 import { Server } from 'socket.io';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
+import { existsSync } from 'fs';
 import { mkdir, writeFile } from 'fs/promises';
 import { randomUUID } from 'crypto';
 import multer from 'multer';
@@ -37,30 +38,50 @@ const __dirname = dirname(__filename);
 const app = express();
 const server = createServer(app);
 
-const allowedOrigins = [
+function splitOrigins(value?: string) {
+  return value
+    ? value.split(',').map((origin) => origin.trim()).filter(Boolean)
+    : [];
+}
+
+const allowedOrigins = new Set([
   'http://localhost:5173',
   'http://localhost:5174',
   'http://127.0.0.1:5174',
   'http://localhost:3000',
-  ...(process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(',').map((origin) => origin.trim()) : []),
-];
+  ...splitOrigins(process.env.CORS_ORIGIN),
+  ...splitOrigins(process.env.APP_ORIGIN),
+  ...splitOrigins(process.env.PUBLIC_ORIGIN),
+  ...splitOrigins(process.env.FRONTEND_ORIGIN),
+]);
+
+function isOriginAllowed(origin: string | undefined, callback: (error: Error | null, allow?: boolean) => void) {
+  if (!origin || allowedOrigins.has('*') || allowedOrigins.has(origin)) {
+    callback(null, true);
+    return;
+  }
+
+  callback(null, false);
+}
 
 // Socket.IO
 const io = new Server(server, {
   cors: {
-    origin: allowedOrigins,
+    origin: isOriginAllowed,
     methods: ['GET', 'POST'],
+    credentials: true,
   },
 });
 
 // Middleware
+app.set('trust proxy', 1);
 app.use(securityHeaders);
 app.use((req: any, res, next) => {
   req.io = io;
   next();
 });
 app.use(cors({
-  origin: allowedOrigins,
+  origin: isOriginAllowed,
   credentials: true,
 }));
 app.use(express.json({ limit: '10mb' }));
@@ -132,6 +153,12 @@ app.post('/api/upload', authMiddleware, runUpload, async (req, res) => {
 // Static uploads
 app.use('/uploads', express.static(join(__dirname, '..', 'uploads')));
 
+const clientDistDir = process.env.CLIENT_DIST_DIR || join(__dirname, '..', '..', 'client', 'dist');
+const clientIndexFile = join(clientDistDir, 'index.html');
+if (existsSync(clientIndexFile)) {
+  app.use(express.static(clientDistDir));
+}
+
 // API Rate Limiter: Max 200 requests per 1 minute for all API endpoints
 app.use('/api', rateLimiter(60 * 1000, 200));
 
@@ -150,6 +177,17 @@ app.use('/api/notifications', notificationRoutes);
 app.get('/api/health', (_, res) => {
   res.json({ status: 'ok', time: new Date().toISOString() });
 });
+
+if (existsSync(clientIndexFile)) {
+  app.use((req, res, next) => {
+    if (req.method !== 'GET' || req.path.startsWith('/api') || req.path.startsWith('/socket.io')) {
+      next();
+      return;
+    }
+
+    res.sendFile(clientIndexFile);
+  });
+}
 
 // Setup WebSocket
 setupSocket(io);

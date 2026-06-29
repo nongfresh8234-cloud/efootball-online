@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { api } from '../lib/api';
+import { api, mediaUrl } from '../lib/api';
 import { getSocket } from '../lib/socket';
 
 export default function RoomDetailPage() {
@@ -95,28 +95,9 @@ export default function RoomDetailPage() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const formData = new FormData();
-    formData.append('file', file);
-
     try {
-      const token = localStorage.getItem('token');
-      const headers: Record<string, string> = {};
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      }
-
       setError('');
-      const res = await fetch('/api/upload', {
-        method: 'POST',
-        body: formData,
-        headers
-      });
-
-      if (!res.ok) {
-        throw new Error('อัปโหลดไฟล์ล้มเหลว');
-      }
-
-      const data = await res.json();
+      const data = await api.uploadFile(file);
       if (data.file_url) {
         await api.uploadEvidence(room.id, data.file_url);
         fetchRoom();
@@ -429,8 +410,8 @@ export default function RoomDetailPage() {
                       </div>
                       <div className="msg-bubble" style={isAdmin ? { border: '1px solid rgba(244,67,54,0.25)', background: 'rgba(244,67,54,0.06)' } : undefined}>
                         {msg.type === 'image' ? (
-                          <a href={msg.message} target="_blank" rel="noreferrer" style={{ display: 'block' }}>
-                            <img src={msg.message} alt="Chat attachment" style={{ maxWidth: '100%', maxHeight: '180px', borderRadius: '6px', display: 'block' }} />
+                          <a href={mediaUrl(msg.message)} target="_blank" rel="noreferrer" style={{ display: 'block' }}>
+                            <img src={mediaUrl(msg.message)} alt="Chat attachment" style={{ maxWidth: '100%', maxHeight: '180px', borderRadius: '6px', display: 'block' }} />
                           </a>
                         ) : (
                           msg.message
@@ -534,8 +515,8 @@ export default function RoomDetailPage() {
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
                   {evidence.map((ev, i) => (
-                    <a key={i} href={ev.file_url} target="_blank" rel="noreferrer" style={{ position: 'relative', display: 'block', aspectRatio: '1', borderRadius: '6px', overflow: 'hidden', border: '1px solid var(--border-primary)' }}>
-                      <img src={ev.file_url} alt="Evidence" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    <a key={i} href={mediaUrl(ev.file_url)} target="_blank" rel="noreferrer" style={{ position: 'relative', display: 'block', aspectRatio: '1', borderRadius: '6px', overflow: 'hidden', border: '1px solid var(--border-primary)' }}>
+                      <img src={mediaUrl(ev.file_url)} alt="Evidence" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                       <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, background: 'rgba(0,0,0,0.6)', padding: '2px 4px', fontSize: '0.65rem', color: '#fff', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'center' }}>
                         {ev.username}
                       </div>

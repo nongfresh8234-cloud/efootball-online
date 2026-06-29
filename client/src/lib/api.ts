@@ -1,4 +1,24 @@
-const API_URL = import.meta.env.VITE_API_URL || '/api';
+const API_URL = normalizeBaseUrl(import.meta.env.VITE_API_URL || '/api');
+
+function normalizeBaseUrl(url: string) {
+  const trimmed = url.trim();
+  if (!trimmed || trimmed === '/') return '';
+  return trimmed.replace(/\/+$/, '');
+}
+
+function withApiBase(path: string) {
+  return `${API_URL}${path.startsWith('/') ? path : `/${path}`}`;
+}
+
+export function mediaUrl(url?: string | null) {
+  if (!url) return '';
+  if (/^(https?:|data:|blob:)/i.test(url)) return url;
+  if (url.startsWith('/uploads/')) {
+    const apiOrigin = API_URL.startsWith('http') ? new URL(API_URL).origin : '';
+    return `${apiOrigin}${url}`;
+  }
+  return url;
+}
 
 async function request(endpoint: string, options: RequestInit = {}) {
   const token = localStorage.getItem('token');
@@ -12,7 +32,7 @@ async function request(endpoint: string, options: RequestInit = {}) {
 
   let res: Response;
   try {
-    res = await fetch(`${API_URL}${endpoint}`, {
+    res = await fetch(withApiBase(endpoint), {
       ...options,
       headers,
     });
@@ -63,7 +83,7 @@ export const api = {
     if (token) {
       headers['Authorization'] = `Bearer ${token}`;
     }
-    return fetch(`${API_URL}/credits/verify-slip`, {
+    return fetch(withApiBase('/credits/verify-slip'), {
       method: 'POST',
       headers,
       body: formData
@@ -112,6 +132,29 @@ export const api = {
   
   uploadEvidence: (id: number, file_url: string) =>
     request(`/rooms/${id}/evidence`, { method: 'POST', body: JSON.stringify({ file_url }) }),
+
+  uploadFile: (file: File) => {
+    const token = localStorage.getItem('token');
+    const headers: Record<string, string> = {};
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+
+    const formData = new FormData();
+    formData.append('file', file);
+
+    return fetch(withApiBase('/upload'), {
+      method: 'POST',
+      headers,
+      body: formData,
+    }).then(async (res) => {
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'อัปโหลดไฟล์ไม่สำเร็จ');
+      }
+      return data;
+    });
+  },
 
   // Notifications
   getNotifications: () => request('/notifications'),

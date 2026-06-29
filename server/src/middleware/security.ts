@@ -11,7 +11,7 @@ export function securityHeaders(req: Request, res: Response, next: NextFunction)
   // Allow essential fonts, images, local uploads, and socket connection origins
   res.setHeader(
     'Content-Security-Policy',
-    "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: /uploads; connect-src 'self' ws: wss: http: https:; frame-ancestors 'none'"
+    "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: http: https: /uploads; connect-src 'self' ws: wss: http: https:; frame-ancestors 'none'"
   );
   next();
 }

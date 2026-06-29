@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { api } from '../lib/api';
+import { api, mediaUrl } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { getSocket } from '../lib/socket';
 
@@ -171,27 +171,8 @@ export default function AdminDashboard() {
     const file = e.target.files?.[0];
     if (!file || !selectedChatRoomId) return;
 
-    const formData = new FormData();
-    formData.append('file', file);
-
     try {
-      const token = localStorage.getItem('token');
-      const headers: Record<string, string> = {};
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      }
-
-      const res = await fetch('/api/upload', {
-        method: 'POST',
-        body: formData,
-        headers
-      });
-
-      if (!res.ok) {
-        throw new Error('อัปโหลดไฟล์ล้มเหลว');
-      }
-
-      const data = await res.json();
+      const data = await api.uploadFile(file);
       if (data.file_url) {
         const socket = getSocket();
         socket.emit('send-message', {
@@ -511,8 +492,8 @@ export default function AdminDashboard() {
                                   maxWidth: '300px'
                                 }}>
                                   {msg.type === 'image' ? (
-                                    <a href={msg.message} target="_blank" rel="noreferrer" style={{ display: 'block' }}>
-                                      <img src={msg.message} alt="Chat image" style={{ maxWidth: '100%', maxHeight: '150px', borderRadius: '4px', display: 'block' }} />
+                                    <a href={mediaUrl(msg.message)} target="_blank" rel="noreferrer" style={{ display: 'block' }}>
+                                      <img src={mediaUrl(msg.message)} alt="Chat image" style={{ maxWidth: '100%', maxHeight: '150px', borderRadius: '4px', display: 'block' }} />
                                     </a>
                                   ) : msg.message}
                                 </div>
@@ -576,8 +557,8 @@ export default function AdminDashboard() {
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: '16px' }}>
                         {chatEvidence.map((ev, i) => (
                           <div key={i} className="card" style={{ padding: '6px', overflow: 'hidden' }}>
-                            <a href={ev.file_url} target="_blank" rel="noreferrer" style={{ display: 'block', aspectRatio: '16/9', borderRadius: '4px', overflow: 'hidden', background: '#000' }}>
-                              <img src={ev.file_url} alt="Evidence" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+                            <a href={mediaUrl(ev.file_url)} target="_blank" rel="noreferrer" style={{ display: 'block', aspectRatio: '16/9', borderRadius: '4px', overflow: 'hidden', background: '#000' }}>
+                              <img src={mediaUrl(ev.file_url)} alt="Evidence" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
                             </a>
                             <div style={{ marginTop: '8px', fontSize: '0.75rem', display: 'flex', flexDirection: 'column', gap: '2px' }}>
                               <strong style={{ color: 'var(--accent-blue)', cursor: 'pointer' }} onClick={() => handleInspectUser(ev.user_id)}>@{ev.username}</strong>
@@ -977,8 +958,8 @@ export default function AdminDashboard() {
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
                       {selectedRoomEvidence.map((ev, i) => (
                         <div key={i} style={{ border: '1px solid var(--border-primary)', padding: '6px', borderRadius: '8px', background: 'var(--bg-secondary)' }}>
-                          <a href={ev.file_url} target="_blank" rel="noreferrer" style={{ display: 'block', aspectRatio: '16/9', borderRadius: '4px', overflow: 'hidden', background: '#000' }}>
-                            <img src={ev.file_url} alt="Evidence" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+                          <a href={mediaUrl(ev.file_url)} target="_blank" rel="noreferrer" style={{ display: 'block', aspectRatio: '16/9', borderRadius: '4px', overflow: 'hidden', background: '#000' }}>
+                            <img src={mediaUrl(ev.file_url)} alt="Evidence" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
                           </a>
                           <div style={{ marginTop: '6px', fontSize: '0.7rem', display: 'flex', flexDirection: 'column' }}>
                             <strong style={{ color: 'var(--accent-blue)', cursor: 'pointer' }} onClick={() => handleInspectUser(ev.user_id)}>

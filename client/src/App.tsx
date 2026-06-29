@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, NavLink, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import Sidebar from './components/Sidebar';
 import Navbar from './components/Navbar';
@@ -28,6 +28,34 @@ function AdminRoute({ children }: { children: React.ReactNode }) {
   if (loading) return <div className="loading-page"><span className="loading-spinner" style={{ width: '40px', height: '40px' }} /></div>;
   if (!user || user.role !== 'admin') return <Navigate to="/" />;
   return <>{children}</>;
+}
+
+function MobileNav() {
+  const { user } = useAuth();
+  return (
+    <nav className="mobile-bottom-nav" aria-label="เมนูหลักบนมือถือ">
+      <NavLink to="/" className={({ isActive }) => `mobile-nav-link ${isActive ? 'active' : ''}`} end>
+        <span className="icon">🏠</span>
+        <span>หน้าแรก</span>
+      </NavLink>
+      <NavLink to="/find-room" className={({ isActive }) => `mobile-nav-link ${isActive ? 'active' : ''}`}>
+        <span className="icon">🔍</span>
+        <span>หาห้อง</span>
+      </NavLink>
+      <NavLink to="/create-room" className={({ isActive }) => `mobile-nav-link ${isActive ? 'active' : ''}`}>
+        <span className="icon">🎮</span>
+        <span>สร้าง</span>
+      </NavLink>
+      <NavLink to="/wallet" className={({ isActive }) => `mobile-nav-link ${isActive ? 'active' : ''}`}>
+        <span className="icon">💰</span>
+        <span>เงิน</span>
+      </NavLink>
+      <NavLink to={user ? '/profile' : '/auth'} className={({ isActive }) => `mobile-nav-link ${isActive ? 'active' : ''}`}>
+        <span className="icon">👤</span>
+        <span>{user ? 'โปรไฟล์' : 'ล็อกอิน'}</span>
+      </NavLink>
+    </nav>
+  );
 }
 
 function AppLayout() {
@@ -66,6 +94,7 @@ function AppLayout() {
           </Routes>
         </div>
       </div>
+      <MobileNav />
     </div>
   );
 }

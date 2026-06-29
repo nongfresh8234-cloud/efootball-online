@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { api } from '../lib/api';
+import { api, mediaUrl } from '../lib/api';
 
 export default function ProfileSettingsPage() {
   const { user, refreshUser } = useAuth();
@@ -20,20 +20,7 @@ export default function ProfileSettingsPage() {
   }, [user]);
 
   const uploadAvatar = async (file: File) => {
-    const token = localStorage.getItem('token');
-    const formData = new FormData();
-    formData.append('file', file);
-
-    const res = await fetch('/api/upload', {
-      method: 'POST',
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-      body: formData,
-    });
-
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      throw new Error(data.error || 'อัปโหลดรูปโปรไฟล์ไม่สำเร็จ');
-    }
+    const data = await api.uploadFile(file);
     return data.file_url as string;
   };
 
@@ -115,7 +102,7 @@ export default function ProfileSettingsPage() {
           <div style={{ display: 'grid', gridTemplateColumns: '180px 1fr', gap: '24px', alignItems: 'start' }}>
             <div style={{ textAlign: 'center' }}>
               {avatarUrl ? (
-                <img src={avatarUrl} alt="รูปโปรไฟล์" style={{ width: '132px', height: '132px', borderRadius: '50%', objectFit: 'cover', border: '2px solid var(--border-accent)', marginBottom: '12px' }} />
+                <img src={mediaUrl(avatarUrl)} alt="รูปโปรไฟล์" style={{ width: '132px', height: '132px', borderRadius: '50%', objectFit: 'cover', border: '2px solid var(--border-accent)', marginBottom: '12px' }} />
               ) : (
                 <div className="player-avatar" style={{ width: '132px', height: '132px', fontSize: '3rem', margin: '0 auto 12px' }}>
                   {(displayName || user.username || '?')[0]}
