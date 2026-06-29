@@ -66,6 +66,9 @@ export default function Navbar() {
         <NavLink to="/help" className={({ isActive }) => `navbar-link ${isActive ? 'active' : ''}`}>
           <span className="icon">❓</span> ช่วยเหลือ
         </NavLink>
+        <NavLink to="/fees" className={({ isActive }) => `navbar-link ${isActive ? 'active' : ''}`}>
+          <span className="icon">📊</span> ค่าคอมมิชชัน
+        </NavLink>
       </div>
 
       <div className="navbar-actions" style={{ position: 'relative' }}>

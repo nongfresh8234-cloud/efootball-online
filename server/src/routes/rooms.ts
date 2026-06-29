@@ -4,6 +4,7 @@ import db from '../db/database.js';
 import { authMiddleware, AuthRequest, JWT_SECRET } from '../middleware/auth.js';
 import { lockCredits, releaseCredits, refundCredits } from '../services/escrow.js';
 import { createNotification } from '../services/notification.js';
+import { sanitizeInput } from '../utils/sanitize.js';
 
 const router = Router();
 
@@ -35,12 +36,12 @@ router.post('/', authMiddleware, (req: AuthRequest, res) => {
     const { mode, match_type, credit_amount, room_name, rules, result_method, allow_self_resolve } = req.body;
     const allowSelfResolveValue = allow_self_resolve === false || allow_self_resolve === 0 ? 0 : 1;
 
-    if (!mode || !match_type || !credit_amount) {
+    if (!mode || !match_type || credit_amount === undefined) {
       return res.status(400).json({ error: 'กรุณากรอกข้อมูลให้ครบ' });
     }
 
-    if (credit_amount < 10 || credit_amount > 100000) {
-      return res.status(400).json({ error: 'จำนวนเครดิตต้องอยู่ระหว่าง 10-100,000' });
+    if (typeof credit_amount !== 'number' || !Number.isInteger(credit_amount) || credit_amount < 10 || credit_amount > 100000) {
+      return res.status(400).json({ error: 'จำนวนเครดิตต้องเป็นตัวเลขจำนวนเต็มบวกระหว่าง 10-100,000' });
     }
 
     // Check balance
@@ -54,13 +55,16 @@ router.post('/', authMiddleware, (req: AuthRequest, res) => {
     const nextId = (lastRoom?.id || 0) + 1;
     const room_code = `#${nextId}`;
 
+    const cleanRoomName = room_name ? sanitizeInput(String(room_name).trim()) : null;
+    const cleanRules = rules ? sanitizeInput(String(rules).trim()) : null;
+
     // Create room
     const result = db.prepare(`
       INSERT INTO rooms (room_code, creator_id, mode, match_type, credit_amount, room_name, rules, result_method, allow_self_resolve)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       room_code, req.user!.id, mode, match_type, credit_amount,
-      room_name || null, rules || null,
+      cleanRoomName, cleanRules,
       result_method || 'screenshot', allowSelfResolveValue
     );
 

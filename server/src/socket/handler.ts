@@ -1,6 +1,7 @@
 import { Server, Socket } from 'socket.io';
 import jwt from 'jsonwebtoken';
 import db from '../db/database.js';
+import { sanitizeInput } from '../utils/sanitize.js';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'efootball-center-secret-key-2024';
 
@@ -51,8 +52,10 @@ export function setupSocket(io: Server) {
     // Send message
     socket.on('send-message', (data: { roomId: number; message: string; type?: 'text' | 'image' }, ack?: (response: { ok?: boolean; error?: string }) => void) => {
       const roomId = Number(data?.roomId);
-      const message = typeof data?.message === 'string' ? data.message.trim() : '';
+      const rawMessage = typeof data?.message === 'string' ? data.message.trim() : '';
       const type = data?.type === 'image' ? 'image' : 'text';
+      
+      const message = type === 'text' ? sanitizeInput(rawMessage) : rawMessage;
 
       if (!Number.isFinite(roomId) || !message) {
         ack?.({ error: 'กรุณาพิมพ์ข้อความก่อนส่ง' });

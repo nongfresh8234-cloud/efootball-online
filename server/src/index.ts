@@ -18,6 +18,8 @@ import adminRoutes from './routes/admin.js';
 import statsRoutes from './routes/stats.js';
 import notificationRoutes from './routes/notifications.js';
 import { authMiddleware } from './middleware/auth.js';
+import { rateLimiter } from './middleware/rateLimit.js';
+import { securityHeaders } from './middleware/security.js';
 
 // Import socket
 import { setupSocket } from './socket/handler.js';
@@ -52,6 +54,7 @@ const io = new Server(server, {
 });
 
 // Middleware
+app.use(securityHeaders);
 app.use((req: any, res, next) => {
   req.io = io;
   next();
@@ -128,6 +131,12 @@ app.post('/api/upload', authMiddleware, runUpload, async (req, res) => {
 
 // Static uploads
 app.use('/uploads', express.static(join(__dirname, '..', 'uploads')));
+
+// API Rate Limiter: Max 200 requests per 1 minute for all API endpoints
+app.use('/api', rateLimiter(60 * 1000, 200));
+
+// Stricter Rate Limiter for Authentication: Max 20 requests per 1 minute
+app.use('/api/auth', rateLimiter(60 * 1000, 20));
 
 // API Routes
 app.use('/api/auth', authRoutes);

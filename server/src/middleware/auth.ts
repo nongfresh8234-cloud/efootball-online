@@ -1,8 +1,26 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import db from '../db/database.js';
+import crypto from 'crypto';
+import { existsSync, readFileSync, writeFileSync } from 'fs';
+import { join } from 'path';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'efootball-center-secret-key-2024';
+let secureSecret = '';
+try {
+  const keyPath = join(process.cwd(), 'data', 'jwt.key');
+  if (existsSync(keyPath)) {
+    secureSecret = readFileSync(keyPath, 'utf-8').trim();
+  } else {
+    secureSecret = crypto.randomBytes(64).toString('hex');
+    writeFileSync(keyPath, secureSecret, 'utf-8');
+  }
+} catch (err) {
+  secureSecret = crypto.randomBytes(64).toString('hex');
+}
+
+const JWT_SECRET = process.env.JWT_SECRET && process.env.JWT_SECRET !== 'change-this-secret-in-production' && process.env.JWT_SECRET !== 'efootball-center-secret-key-2024'
+  ? process.env.JWT_SECRET
+  : secureSecret;
 
 export interface AuthRequest extends Request {
   user?: {

@@ -2,6 +2,7 @@ import Database from 'better-sqlite3';
 import { existsSync, readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
+import bcrypt from 'bcryptjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -60,6 +61,16 @@ if (!hasRoomColumn('claimed_at')) {
 }
 
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google_id ON users(google_id) WHERE google_id IS NOT NULL');
+
+if (process.env.ADMIN_PASSWORD) {
+  try {
+    const hash = bcrypt.hashSync(process.env.ADMIN_PASSWORD, 10);
+    db.prepare("UPDATE users SET password_hash = ? WHERE username = 'admin'").run(hash);
+    console.log('🛡️ Secure admin password synchronized from environment');
+  } catch (err) {
+    console.error('Failed to sync admin password:', err);
+  }
+}
 
 console.log('✅ Database initialized at', DB_PATH);
 

@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import db from '../db/database.js';
 import { authMiddleware, AuthRequest, JWT_SECRET } from '../middleware/auth.js';
+import { sanitizeInput } from '../utils/sanitize.js';
 import {
   buildGoogleUsername,
   createUnusablePasswordHashSeed,
@@ -57,7 +58,12 @@ router.post('/register', async (req, res) => {
       return res.status(400).json({ error: 'กรุณากรอกข้อมูลให้ครบ' });
     }
 
-    if (username.length < 4) {
+    const cleanUsername = sanitizeInput(username);
+    const cleanEmail = sanitizeInput(email);
+    const cleanDisplayName = sanitizeInput(display_name || username);
+    const cleanPhone = phone ? sanitizeInput(phone) : null;
+
+    if (cleanUsername.length < 4) {
       return res.status(400).json({ error: 'ชื่อผู้ใช้ต้องมีอย่างน้อย 4 ตัวอักษร' });
     }
 
@@ -66,7 +72,7 @@ router.post('/register', async (req, res) => {
     }
 
     // Check existing
-    const existing = db.prepare('SELECT id FROM users WHERE username = ? OR email = ?').get(username, email) as any;
+    const existing = db.prepare('SELECT id FROM users WHERE username = ? OR email = ?').get(cleanUsername, cleanEmail) as any;
     if (existing) {
       return res.status(400).json({ error: 'ชื่อผู้ใช้หรืออีเมลนี้ถูกใช้แล้ว' });
     }
@@ -76,7 +82,7 @@ router.post('/register', async (req, res) => {
     const result = db.prepare(`
       INSERT INTO users (username, email, password_hash, display_name, phone, auth_provider)
       VALUES (?, ?, ?, ?, ?, ?)
-    `).run(username, email, password_hash, display_name || username, phone || null, 'password');
+    `).run(cleanUsername, cleanEmail, password_hash, cleanDisplayName, cleanPhone, 'password');
 
     const token = jwt.sign({ userId: result.lastInsertRowid }, JWT_SECRET, { expiresIn: '7d' });
 
@@ -188,15 +194,15 @@ router.get('/me', authMiddleware, (req: AuthRequest, res) => {
 // Update profile
 router.put('/profile', authMiddleware, (req: AuthRequest, res) => {
   const { display_name, phone, avatar_url } = req.body;
-  const nextDisplayName = typeof display_name === 'string' ? display_name.trim() : '';
-  const nextPhone = typeof phone === 'string' ? phone.trim() : null;
-  const nextAvatarUrl = typeof avatar_url === 'string' ? avatar_url.trim() : null;
+  const nextDisplayName = typeof display_name === 'string' ? sanitizeInput(display_name.trim()) : '';
+  const nextPhone = typeof phone === 'string' ? sanitizeInput(phone.trim()) : null;
+  const nextAvatarUrl = typeof avatar_url === 'string' ? sanitizeInput(avatar_url.trim()) : null;
 
-  if (nextDisplayName.length < 2 || nextDisplayName.length > 40) {
+  if (nextDisplayName.length < 2 || nextDisplayName.length > 100) { // accounting for escaped chars length
     return res.status(400).json({ error: 'ชื่อ User ในเกมต้องมี 2-40 ตัวอักษร' });
   }
 
-  if (nextPhone && nextPhone.length > 30) {
+  if (nextPhone && nextPhone.length > 100) {
     return res.status(400).json({ error: 'เบอร์โทรศัพท์หรือช่องทางติดต่อยาวเกินไป' });
   }
 

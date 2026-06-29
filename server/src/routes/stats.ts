@@ -1,9 +1,10 @@
 import { Router } from 'express';
 import db from '../db/database.js';
+import { authMiddleware, AuthRequest } from '../middleware/auth.js';
 
 const router = Router();
 
-router.get('/public', (_req, res) => {
+router.get('/public', authMiddleware, (req: AuthRequest, res) => {
   const stats = {
     totalRooms: (db.prepare('SELECT COUNT(*) as count FROM rooms').get() as any).count,
     todayRooms: (db.prepare("SELECT COUNT(*) as count FROM rooms WHERE date(created_at) = date('now')").get() as any).count,

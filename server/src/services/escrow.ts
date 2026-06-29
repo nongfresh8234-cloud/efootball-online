@@ -25,6 +25,21 @@ export function lockCredits(userId: number, amount: number, roomId: number): boo
 }
 
 /**
+ * Calculate progressive commission fee based on room credit amount:
+ * - 10 to 40 credits: 1 credit
+ * - 41 to 100 credits: 3 credits
+ * - 101 to 500 credits: 5 credits
+ * - 501+ credits: 10 credits
+ */
+export function calculateCommissionFee(betAmount: number): number {
+  if (betAmount >= 10 && betAmount <= 40) return 1;
+  if (betAmount >= 41 && betAmount <= 100) return 3;
+  if (betAmount >= 101 && betAmount <= 500) return 5;
+  if (betAmount >= 501) return 10;
+  return 1; // Fallback default minimum
+}
+
+/**
  * Release escrow credits to the winner
  */
 export function releaseCredits(roomId: number, winnerId: number): boolean {
@@ -32,7 +47,7 @@ export function releaseCredits(roomId: number, winnerId: number): boolean {
   if (!room) return false;
 
   const totalPayout = room.credit_amount * 2; // Both players' stakes
-  const fee = Math.max(1, Math.floor(totalPayout * 0.01)); // 1% fee (min 1 credit)
+  const fee = calculateCommissionFee(room.credit_amount);
   const finalPayout = totalPayout - fee;
 
   const winner = db.prepare('SELECT credits FROM users WHERE id = ?').get(winnerId) as any;

@@ -196,11 +196,36 @@ export default function CreateRoomPage() {
           <div style={{ padding: '12px', background: 'var(--bg-input)', borderRadius: '8px', marginBottom: '16px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
               <span style={{ width: '28px', height: '28px', borderRadius: '8px', overflow: 'hidden', display: 'inline-flex' }}><AssetIcon name="security" alt="" /></span>
-              <span>เครดิตที่ถูกกัก</span>
+              <span>เครดิตที่ถูกกัก (เดิมพัน)</span>
             </div>
-            <div style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--accent-green)' }}>{form.credit_amount}</div>
+            <div style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--accent-green)' }}>{form.credit_amount} เครดิต</div>
             <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>จะถูกกักเมื่อสร้างห้องสำเร็จ</div>
           </div>
+
+          {/* Fee & Payout Preview */}
+          {(() => {
+            const getCommissionFee = (bet: number) => {
+              if (bet >= 10 && bet <= 40) return 1;
+              if (bet >= 41 && bet <= 100) return 3;
+              if (bet >= 101 && bet <= 500) return 5;
+              if (bet >= 501) return 10;
+              return 1;
+            };
+            const fee = getCommissionFee(form.credit_amount);
+            const payout = form.credit_amount * 2 - fee;
+            return (
+              <div style={{ padding: '12px', background: 'rgba(255,193,7,0.06)', border: '1px dashed rgba(255,193,7,0.2)', borderRadius: '8px', marginBottom: '16px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', marginBottom: '6px' }}>
+                  <span style={{ color: 'var(--text-secondary)' }}>ค่าคอมมิชชันแอดมิน:</span>
+                  <span style={{ fontWeight: 600, color: 'var(--accent-orange)' }}>-{fee} เครดิต</span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', fontWeight: 700 }}>
+                  <span style={{ color: 'var(--text-secondary)' }}>เงินรางวัลสุทธิผู้ชนะ:</span>
+                  <span style={{ color: 'var(--accent-green)' }}>{payout} เครดิต</span>
+                </div>
+              </div>
+            );
+          })()}
 
           <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', lineHeight: '1.8' }}>
             <div><strong>เงื่อนไขห้อง</strong></div>

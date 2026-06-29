@@ -371,7 +371,23 @@ export default function RoomDetailPage() {
                 <tr><td style={{ color: 'var(--text-muted)' }}>ประเภทห้อง</td><td>{room.match_type}</td></tr>
                 <tr><td style={{ color: 'var(--text-muted)' }}>โหมดการแข่งขัน</td><td>{room.mode} {room.match_type}</td></tr>
                 <tr><td style={{ color: 'var(--text-muted)' }}>จำนวนเดิมพัน</td><td>{room.credit_amount} เครดิต</td></tr>
-                <tr><td style={{ color: 'var(--text-muted)' }}>ค่าธรรมเนียม</td><td>หัก 1 เครดิต (1%)</td></tr>
+                {(() => {
+                  const getCommissionFee = (b: number) => {
+                    if (b >= 10 && b <= 40) return 1;
+                    if (b >= 41 && b <= 100) return 3;
+                    if (b >= 101 && b <= 500) return 5;
+                    if (b >= 501) return 10;
+                    return 1;
+                  };
+                  return (
+                    <tr>
+                      <td style={{ color: 'var(--text-muted)' }}>ค่าธรรมเนียม (ค่าคอม)</td>
+                      <td style={{ fontWeight: 600, color: 'var(--accent-orange)' }}>
+                        หัก {getCommissionFee(room.credit_amount)} เครดิต
+                      </td>
+                    </tr>
+                  );
+                })()}
                 <tr><td style={{ color: 'var(--text-muted)' }}>ผลเสมอ</td><td>ต้องแข่ง (ต่อเวลา/PK)</td></tr>
                 <tr><td style={{ color: 'var(--text-muted)' }}>กติกาเพิ่มเติม</td><td>{room.rules || '-'}</td></tr>
               </tbody>
@@ -572,7 +588,17 @@ export default function RoomDetailPage() {
               {room.winner_id === room.creator_id ? (room.creator_display_name || room.creator_username) : (room.opponent_display_name || room.opponent_username)} ชนะ!
             </h3>
             <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '4px' }}>
-              เครดิต {room.credit_amount * 2 - Math.max(1, Math.floor(room.credit_amount * 2 * 0.01))} ถูกโอนให้ผู้ชนะแล้ว (หักค่าธรรมเนียม {Math.max(1, Math.floor(room.credit_amount * 2 * 0.01))} เครดิต)
+              {(() => {
+                const getCommissionFee = (b: number) => {
+                  if (b >= 10 && b <= 40) return 1;
+                  if (b >= 41 && b <= 100) return 3;
+                  if (b >= 101 && b <= 500) return 5;
+                  if (b >= 501) return 10;
+                  return 1;
+                };
+                const f = getCommissionFee(room.credit_amount);
+                return `เครดิต ${room.credit_amount * 2 - f} ถูกโอนให้ผู้ชนะแล้ว (หักค่าคอมมิชชันแอดมิน ${f} เครดิต)`;
+              })()}
             </p>
           </div>
         )}

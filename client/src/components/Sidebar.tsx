@@ -60,6 +60,10 @@ export default function Sidebar() {
           <span className="icon">❓</span>
           ช่วยเหลือ / FAQ
         </NavLink>
+        <NavLink to="/fees" className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}>
+          <span className="icon">📊</span>
+          อัตราค่าคอมมิชชัน
+        </NavLink>
         {user?.role === 'admin' && (
           <NavLink to="/admin" className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}>
             <span className="icon">🛡️</span>

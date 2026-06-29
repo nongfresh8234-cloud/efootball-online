@@ -4,6 +4,7 @@ import { authMiddleware, AuthRequest } from '../middleware/auth.js';
 import { v4 as uuidv4 } from 'uuid';
 import multer from 'multer';
 import { createNotification } from '../services/notification.js';
+import { sanitizeInput } from '../utils/sanitize.js';
 
 const router = Router();
 
@@ -18,40 +19,7 @@ router.get('/balance', authMiddleware, (req: AuthRequest, res) => {
   res.json({ credits: user.credits });
 });
 
-// Top-up request (manual slip upload — API verification later)
-router.post('/topup', authMiddleware, (req: AuthRequest, res) => {
-  try {
-    const { amount } = req.body;
-    
-    if (!amount || amount < 10 || amount > 100000) {
-      return res.status(400).json({ error: 'จำนวนเครดิตไม่ถูกต้อง (10-100,000)' });
-    }
 
-    const user = db.prepare('SELECT credits FROM users WHERE id = ?').get(req.user!.id) as any;
-    const newBalance = user.credits + amount;
-    const refCode = `TRX${Date.now()}`;
-
-    const transaction = db.transaction(() => {
-      db.prepare(`UPDATE users SET credits = ?, updated_at = datetime('now') WHERE id = ?`).run(newBalance, req.user!.id);
-      
-      db.prepare(`
-        INSERT INTO credit_transactions (user_id, type, amount, balance_after, reference_code, status, note)
-        VALUES (?, 'topup', ?, ?, ?, 'completed', ?)
-      `).run(req.user!.id, amount, newBalance, refCode, `เติมเครดิต ${amount} เครดิต`);
-    });
-
-    transaction();
-
-    res.json({ 
-      credits: newBalance, 
-      reference_code: refCode,
-      message: `เติมเครดิตสำเร็จ +${amount} เครดิต` 
-    });
-  } catch (error) {
-    console.error('Topup error:', error);
-    res.status(500).json({ error: 'เกิดข้อผิดพลาด' });
-  }
-});
 
 // Verify slip top-up via Slip2Go API
 router.post('/verify-slip', authMiddleware, upload.single('slip'), async (req: AuthRequest, res) => {
@@ -194,13 +162,18 @@ router.post('/withdraw', authMiddleware, (req: AuthRequest, res) => {
   try {
     const { amount, bankName, bankAccount, accountName, contactInfo } = req.body;
     
-    if (!amount || amount < 10) {
-      return res.status(400).json({ error: 'จำนวนเครดิตขั้นต่ำ 10 เครดิต' });
+    if (typeof amount !== 'number' || !Number.isInteger(amount) || amount < 10 || amount > 100000) {
+      return res.status(400).json({ error: 'จำนวนเครดิตต้องเป็นตัวเลขจำนวนเต็มบวกระหว่าง 10-100,000' });
     }
 
     if (!bankName || !bankName.trim() || !bankAccount || !bankAccount.trim() || !accountName || !accountName.trim() || !contactInfo || !contactInfo.trim()) {
       return res.status(400).json({ error: 'กรุณากรอกข้อมูลธนาคาร เลขบัญชี ชื่อบัญชี และช่องทางติดต่อให้ครบถ้วน' });
     }
+
+    const cleanBankName = sanitizeInput(bankName.trim());
+    const cleanBankAccount = sanitizeInput(bankAccount.trim());
+    const cleanAccountName = sanitizeInput(accountName.trim());
+    const cleanContactInfo = sanitizeInput(contactInfo.trim());
 
     const user = db.prepare('SELECT credits FROM users WHERE id = ?').get(req.user!.id) as any;
     if (user.credits < amount) {
@@ -221,7 +194,7 @@ router.post('/withdraw', authMiddleware, (req: AuthRequest, res) => {
         -amount, 
         newBalance, 
         refCode, 
-        `ธนาคาร: ${bankName.trim()} | บัญชี: ${bankAccount.trim()} | ชื่อบัญชี: ${accountName.trim()} | ติดต่อ: ${contactInfo.trim()}`
+        `ธนาคาร: ${cleanBankName} | บัญชี: ${cleanBankAccount} | ชื่อบัญชี: ${cleanAccountName} | ติดต่อ: ${cleanContactInfo}`
       );
     });
 
@@ -258,8 +231,13 @@ router.post('/bank-accounts', authMiddleware, (req: AuthRequest, res) => {
       return res.status(400).json({ error: 'กรุณากรอกข้อมูลธนาคาร เลขบัญชี ชื่อบัญชี และช่องทางติดต่อให้ครบถ้วน' });
     }
 
+    const cleanBankName = sanitizeInput(bankName.trim());
+    const cleanBankAccount = sanitizeInput(bankAccount.trim());
+    const cleanAccountName = sanitizeInput(accountName.trim());
+    const cleanContactInfo = sanitizeInput(contactInfo.trim());
+
     // Check duplicate
-    const exists = db.prepare('SELECT id FROM saved_bank_accounts WHERE user_id = ? AND bank_name = ? AND bank_account = ?').get(req.user!.id, bankName.trim(), bankAccount.trim());
+    const exists = db.prepare('SELECT id FROM saved_bank_accounts WHERE user_id = ? AND bank_name = ? AND bank_account = ?').get(req.user!.id, cleanBankName, cleanBankAccount);
     if (exists) {
       return res.status(400).json({ error: 'มีข้อมูลบัญชีนี้อยู่ในระบบแล้ว' });
     }
@@ -267,17 +245,17 @@ router.post('/bank-accounts', authMiddleware, (req: AuthRequest, res) => {
     const result = db.prepare(`
       INSERT INTO saved_bank_accounts (user_id, bank_name, bank_account, account_name, contact_info)
       VALUES (?, ?, ?, ?, ?)
-    `).run(req.user!.id, bankName.trim(), bankAccount.trim(), accountName.trim(), contactInfo.trim());
+    `).run(req.user!.id, cleanBankName, cleanBankAccount, cleanAccountName, cleanContactInfo);
 
     res.json({ 
       message: 'บันทึกบัญชีสำเร็จ', 
       account: {
         id: result.lastInsertRowid,
         user_id: req.user!.id,
-        bank_name: bankName.trim(),
-        bank_account: bankAccount.trim(),
-        account_name: accountName.trim(),
-        contact_info: contactInfo.trim()
+        bank_name: cleanBankName,
+        bank_account: cleanBankAccount,
+        account_name: cleanAccountName,
+        contact_info: cleanContactInfo
       }
     });
   } catch (error) {

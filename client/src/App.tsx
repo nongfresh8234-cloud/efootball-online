@@ -13,6 +13,7 @@ import AdminDashboard from './pages/AdminDashboard';
 import WalletPage from './pages/WalletPage';
 import HelpPage from './pages/HelpPage';
 import ProfileSettingsPage from './pages/ProfileSettingsPage';
+import FeesPage from './pages/FeesPage';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
@@ -52,6 +53,7 @@ function AppLayout() {
             <Route path="/wallet" element={<ProtectedRoute><WalletPage /></ProtectedRoute>} />
             <Route path="/profile" element={<ProtectedRoute><ProfileSettingsPage /></ProtectedRoute>} />
             <Route path="/help" element={<HelpPage />} />
+            <Route path="/fees" element={<FeesPage />} />
             <Route path="/admin" element={<AdminRoute><AdminDashboard /></AdminRoute>} />
             <Route path="*" element={<Navigate to="/" />} />
           </Routes>
